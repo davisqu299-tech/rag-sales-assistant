@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>模型设置 · Davis Studio</title>
+<link rel="stylesheet" href="settings.css">
+</head>
+<body>
+<header class="site solo" id="site">
+<div class="top">
+  <div class="brand"><svg viewBox="0 0 42 40" width="36" height="36" fill="#115541" aria-hidden="true"><path d="M2 1h17C31 1 40 9 40 20S31 39 20 39H1l11-11h8c5 0 8-3.6 8-8s-3.6-8-8-8H2z"/><path d="M2 15h17L2 32z" fill="#3a9872"/></svg><span><b>Davis</b> Studio</span><small id="product" hidden></small></div>
+  
+  <div class="env"><i></i>本机独立版</div>
+</div>
+</header>
+<main><div class="heading">
+<div><h1>模型设置</h1><p id="intro"></p></div>
+<div class="tools"><button class="soft" data-act="reset" id="reset"></button><button class="btn" data-act="sample" id="sample"></button></div>
+</div><div class="layout">
+<div class="panel" id="formbox">
+<div id="body"></div>
+<div id="report" role="status" aria-live="polite" hidden></div>
+<div class="footer"><span class="hint" id="safety"></span>
+<div class="buttons"><button class="btn" data-act="test" id="test"></button><button class="btn strong" data-act="save" id="save"></button></div>
+</div></div>
+<aside><div class="panel"><div id="hero" class="hero"></div>
+<div class="details"><h3>功能预览</h3><div id="cap" aria-live="polite"></div></div></div>
+<div class="panel inform" id="help"></div></aside>
+</div></main><div id="toast" role="status" hidden></div>
+<script src="settings.js"></script></body></html>

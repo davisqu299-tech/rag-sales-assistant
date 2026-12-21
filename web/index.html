@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN" data-mode="standalone">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>RAG 销售助手</title>
+    <link rel="icon" href="/rag/book.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/rag/style.css" />
+    <link rel="stylesheet" href="/rag/guide.css">
+    <script defer src="/rag/app.js"></script><script defer src="/rag/guide.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="header-inner">
+        <a href="#knowledge" class="brand"
+          ><span class="brand-mark"
+            ><svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 5c3-1 6-.6 9 1.4C15 4.4 18 4 21 5v14c-3-1-6-.6-9 1.4C9 18.4 6 18 3 19zM12 6.4v14"
+              /></svg></span
+          >RAG 销售助手</a
+        >
+        <div class="environment">
+          <i></i><span id="environment">本机工作区</span>
+        </div>
+      </div>
+    </header>
+    <main>
+      <nav aria-label="功能切换">
+        <a id="tab-knowledge" href="#knowledge">知识库</a
+        ><a id="tab-chat" href="#chat">销售问答</a>
+      </nav>
+      <div class="title-row">
+        <h1 id="title">知识库</h1>
+        <label class="version-label"
+          >资料版本
+          <select id="versions" aria-label="选择资料版本"></select
+        ></label>
+      </div>
+      <div id="notice" role="status" hidden></div>
+      <form id="clarify-form" class="card pad" hidden>
+        <label for="clarification" id="clarify-label">补充本次整理范围</label>
+        <input id="clarification" maxlength="500" required autocomplete="off" />
+        <button class="primary" type="submit">补充后继续建库</button>
+      </form>
+      <section id="knowledge" class="grid">
+        <div class="library-inputs">
+        <article id="sample-card" class="card">
+          <div class="card-head"><h2>样例手册</h2></div>
+          <div class="pad">
+            <div id="input-sample" class="book-preview">
+              <div class="book-art" aria-hidden="true">
+                <span></span><i></i><b></b>
+              </div>
+              <div>
+                <strong>示例产品手册</strong><small>文字型 PDF · 5 页 · 套餐、授权与退款</small
+                ><a href="/rag/sample.pdf" target="_blank" rel="noopener"
+                  >打开手册 ↗</a
+                >
+              </div>
+            </div>
+            <button class="ghost" id="play-example">示例回放 · 这个套餐能商用吗？</button>
+            <button id="sample-chat" class="primary" disabled>用样例建立知识库</button>
+            <small id="sample-hint" aria-live="polite"></small>
+          </div>
+        </article>
+        <details id="import-card" class="card edit">
+          <summary>用我的资料建库</summary>
+          <div class="pad">
+            <div class="segment" aria-label="我的资料来源">
+              <button id="current-choice" data-source="current" hidden>当前资料</button>
+              <button data-source="file">上传文件</button>
+              <button data-source="paste">粘贴文字</button>
+            </div>
+            <div id="input-current" class="book-preview" hidden></div>
+            <div id="input-paste" hidden>
+              <label for="manual">手册原文</label
+              ><textarea
+                id="manual"
+                rows="5"
+                placeholder="粘贴销售手册、套餐说明或已有问答…"
+              ></textarea>
+            </div>
+            <div id="input-file" hidden>
+              <label for="file">本地文件</label
+              ><input id="file" type="file" accept=".pdf,.txt" /><small
+                >TXT 或文字型 PDF，最多 10 MiB、50 页、6 万字。</small
+              >
+            </div>
+            <label for="scope">你希望从资料中整理什么？</label
+            ><textarea
+              id="scope"
+              rows="2"
+              maxlength="500"
+              placeholder="例如，只回答套餐、授权和退款问题。"
+            ></textarea>
+            <div class="form-foot">
+              <small id="engine">正在读取配置…</small
+              ><button id="build" disabled class="primary">建立知识库</button>
+            </div>
+          </div>
+        </details>
+        </div>
+        <article class="card qa">
+          <div class="card-head">
+            <div>
+              <h2>提取的问答</h2>
+              <small id="qa-meta"></small>
+            </div>
+            <span id="qa-count" class="count"></span>
+          </div>
+          <div id="qa-list"></div>
+          <div id="scope-result" class="pad" hidden></div>
+          <div class="qa-footer">
+            <a class="text-link" href="#chat">进入销售问答 <span>→</span></a>
+          </div>
+        </article>
+      </section>
+      <section id="chat" class="chat-grid" hidden>
+        <article class="card chat-card">
+          <div class="card-head">
+            <div>
+              <h2>当前对话</h2>
+              <small id="chat-meta"></small>
+            </div>
+          </div>
+          <div id="messages" aria-live="polite"></div>
+          <div class="composer">
+            <div id="suggestions"></div>
+            <form id="ask-form">
+              <textarea
+                id="question"
+                disabled
+                rows="1"
+                maxlength="1000"
+                aria-label="输入你的问题"
+                placeholder="输入你的问题…"
+              ></textarea
+              ><button id="send" disabled class="primary" type="submit">发送 ↑</button>
+            </form>
+            <small id="ask-hint"></small>
+          </div>
+        </article>
+        <aside id="reader" class="card"></aside>
+      </section>
+    </main>
+    <dialog id="source-dialog"><div id="dialog-content"></div></dialog>
+  </body>
+</html>
