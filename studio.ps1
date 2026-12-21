@@ -28,9 +28,36 @@ function Get-StudioFile($item){
     if(Test-FileDigest $dest $item.sha){return $dest}
     Write-Host "下载并校验 $($item.file)"
     $temp="$dest.partial"
-    & "$env:SystemRoot\System32\curl.exe" -fsSL --proto '=https' --proto-redir '=https' --connect-timeout 20 --max-time 450 --retry 2 -o $temp $item.url
-    if($LASTEXITCODE){throw "下载失败，请检查网络后重试。也可将相同版本的 $($item.file) 放入产品 downloads 目录。"}
-    if(!(Test-FileDigest $temp $item.sha)){throw "校验失败，未使用 $($item.file)。请重新下载。"}
+    # Keep slow transfers alive. Resume only the matching pinned file, never install partial data.
+    if(Test-FileDigest $temp $item.sha){
+        [IO.File]::Copy($temp,$dest,$true)
+        [IO.File]::Delete($temp)
+        return $dest
+    }
+    Write-Host '首次下载可能较久，请保持窗口开启。网络中断后可以再次双击启动。'
+    $curl="$env:SystemRoot\System32\curl.exe"
+    $common=@('-q','-fL','--proto','=https','--proto-redir','=https','--connect-timeout','25','--speed-limit','512','--speed-time','90','--progress-bar')
+    for($attempt=1;$attempt -le 3;$attempt++){
+        $offset=@()
+        if((Test-Path -LiteralPath $temp -PathType Leaf) -and (Get-Item -LiteralPath $temp).Length -gt 0){
+            Write-Host '正在尝试从已下载的位置继续…'
+            $offset=@('-C','-')
+        }
+        & $curl @common @offset -o $temp $item.url
+        $exitCode=$LASTEXITCODE
+        if($exitCode -eq 0){
+            if(Test-FileDigest $temp $item.sha){break}
+            [IO.File]::Delete($temp)
+            if($offset.Count -gt 0 -and $attempt -lt 3){continue}
+            throw "校验失败，未使用 $($item.file)。请重新下载。"
+        }
+        # Some HTTPS file servers decline range requests. Fall back to a full transfer.
+        if($offset.Count -gt 0 -and $exitCode -in 22,33,36){
+            [IO.File]::Delete($temp)
+        }
+        if($attempt -eq 3){throw "下载失败，请检查网络后重试。也可将相同版本的 $($item.file) 放入产品 downloads 目录。"}
+        Start-Sleep -Seconds 2
+    }
     [IO.File]::Copy($temp,$dest,$true)
     [IO.File]::Delete($temp)
     return $dest
