@@ -37,6 +37,11 @@ function Test-Product($folder, $expected) {
             if(!$local.busy){break}
             Start-Sleep -Milliseconds 500
         }
+        $envReport=$client.DownloadString($url+'api/environment')|ConvertFrom-Json
+        if(!$envReport.webReady -or !$envReport.sampleAvailable -or $envReport.pid -ne $info.pid -or $envReport.build -ne $info.build){throw 'Launcher identity failed'}
+        if($envReport.models.textConfigured -or $envReport.components.database -ne 'ready'){throw 'Unexpected profile'}
+        if($envReport.localEnvironmentReady -ne ($expected -eq 'ready')){throw 'Incorrect environment status'}
+        if($expected -eq 'ready' -and $envReport.components.semanticSearch -ne 'ready'){throw 'Missing vector verification'}
         if($local.state -ne $expected){throw "Expected $expected but received $($local.state)"}
         if($expected -eq 'ready' -and (!$local.ready -or $local.message -notmatch '512')){throw 'BGE not ready'}
         if($expected -eq 'network'){
@@ -70,6 +75,7 @@ foreach($name in 'msvcp140.dll','msvcp140_1.dll'){
 & "$engine\runtime\python.exe" -B -c "import sys,unittest,os;sys.path[:0]=['.','tests',os.environ['VECTOR_LIBS']];sys.exit(not unittest.TextTestRunner().run(unittest.defaultTestLoader.discover('tests')).wasSuccessful())"
 if($LASTEXITCODE){throw 'Regression failed'}
 Test-Product $root 'ready'
+Invoke-Launcher $root '检查运行环境.cmd'
 if($BuildVersion){
     python scripts/build_portable.py $BuildVersion
     if($LASTEXITCODE){throw 'Build failed'}

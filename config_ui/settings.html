@@ -25,6 +25,19 @@
 <div class="buttons"><button class="btn" data-act="test" id="test"></button><button class="btn strong" data-act="save" id="save"></button></div>
 </div></div>
 <aside><div class="panel"><div id="hero" class="hero"></div>
+<section class="health details" id="runtime" aria-labelledby="health-heading">
+  <h3 id="health-heading">本机运行环境</h3>
+  <dl id="health-list"></dl>
+  <p id="last-check" role="status">正在读取检查结果…</p>
+  <button class="btn" id="recheck" disabled>重新检查运行环境</button>
+  <p id="check-feedback" role="status"></p>
+</section>
+<section class="health details" id="services">
+  <h3>AI 服务配置</h3>
+  <dl><div><dt>文本生成 API</dt><dd id="text-config">检查中</dd></div>
+      <div><dt>向量服务</dt><dd id="vector-config">检查中</dd></div></dl>
+  <button id="go-text">配置文本模型 →</button>
+</section>
 <div class="details"><h3>功能预览</h3><div id="cap" aria-live="polite"></div></div></div>
 <div class="panel inform" id="help"></div></aside>
 </div></main><div id="toast" role="status" hidden></div>

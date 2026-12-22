@@ -32,12 +32,12 @@ class Downloads(unittest.TestCase):
         with patch.dict(os.environ, STUDIO_OFFLINE='0'), patch('urllib.request.build_opener') as create:
             get = create.return_value.open
             get.return_value = Reply(b'def')
-            assets.stream_file('https://example.invalid/', target, lambda n:None, lambda:None)
+            assets.stream_file('https://example.invalid/', target, lambda *args:None, lambda:None)
             self.assertEqual(get.call_args.args[0].headers['Range'], 'bytes=3-')
             self.assertEqual(target.read_bytes(), b'abcdef')
             get.return_value = Reply(b'xyz')
             get.return_value.status = 200
-            assets.stream_file('https://example.invalid/', target, lambda n:None, lambda:None)
+            assets.stream_file('https://example.invalid/', target, lambda *args:None, lambda:None)
             self.assertEqual(target.read_bytes(), b'xyz')
 
     def test_cancel_preserves_bytes(self):

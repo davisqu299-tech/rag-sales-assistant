@@ -532,7 +532,7 @@ class Handler(BaseHTTPRequestHandler):
         if studio.handle(self,path.path,'/rag/',self.reply): return
         if self.command in ("GET", "HEAD"):
             if path.path == "/rag/health":
-                return self.reply(200, {"status": "ok", "mode": "local-rag", "apiVersion": 4})
+                return self.reply(200, {"status": "ok", "mode": "local-rag", "apiVersion": 4, "pid": os.getpid()})
             if path.path == "/rag/sample.pdf":
                 return self.reply(200, SAMPLE.read_bytes(), "application/pdf")
             if path.path in STATIC:
@@ -623,6 +623,8 @@ def profiles(doc):
     return t,v
 
 def attach(server, doc):
+    import environment
+    import time
     store = server.store
 
     def activate(worker):
@@ -632,6 +634,15 @@ def attach(server, doc):
 
     manager = server.assets = model_assets.Manager(studio.HOME, activate)
     manager.cloud = doc['vector']['enabled']
+    manager.profile_checked = time.time()
+    def finish():
+        try:
+            environment.record(environment.inspect(server))
+        except (sqlite3.Error, OSError, ValueError):
+            pass
+    manager.finished = finish
+    if manager.cloud:
+        finish()
 
     def apply(settings):
         with store.db() as db:
@@ -641,10 +652,12 @@ def attach(server, doc):
         studio.save(settings)
         store.text_provider = model.Service(settings['text'])
         manager.cloud = cloud
+        manager.profile_checked = time.time()
         store.local_vectors = not cloud
         if cloud:
             manager.cancelled.set()
             store.embedding_provider = model.Service(settings['vector'])
+            finish()
         else:
             store.embedding_provider = manager.active or bge_runtime.Unavailable()
             if (not manager.active or manager.active.proc.poll() is not None) and not manager.busy:
@@ -690,6 +703,9 @@ def main():
             pass
         finally:
             server.assets.cancelled.set()
+            thread = getattr(server.assets, 'thread', None)
+            if thread:
+                thread.join(18)
             server.store.close()
             if server.assets.active:
                 server.assets.active.close()

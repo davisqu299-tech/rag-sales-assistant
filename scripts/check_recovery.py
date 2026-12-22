@@ -36,6 +36,12 @@ def check(port, directory):
         raise AssertionError('Asset preparation timed out')
 
     headers = {'Origin':origin,'X-Studio':request('settings')['token'],'Content-Type':'application/octet-stream'}
+    initial = request('environment')
+    assert initial['status']=='limited' and not initial['localEnvironmentReady']
+    assert initial['sampleAvailable'] and initial['stage']==4 and not initial['models']['textConfigured']
+    request('environment', expected=403, Origin='https://example.invalid')
+    request('environment/check', b'', 403, Origin=origin)
+    request('environment/check', b'', 403, **{**headers,'Origin':'https://example.invalid'})
     request(base+'/install', b'', 403, Origin=origin)
     request(base+'/import', b'wrong', 403, **{**headers,'Origin':'https://example.invalid'})
     request(base+'/import', b'wrong', 202, **headers)
@@ -51,6 +57,11 @@ def check(port, directory):
     expect('ready')
     request(base+'/check', b'', 202, **headers)
     expect('ready')
+    request('environment/check', b'', 202, **headers)
+    expect('ready')
+    final = request('environment')
+    assert final['lastCheck'] and final['components']['dimensions']=='ready'
+    assert final['status']=='ready' and final['components']['semanticSearch']=='ready'
     print('Local scope, invalid upload, ZIP, pair and inference OK')
 
 

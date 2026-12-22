@@ -38,6 +38,8 @@ jobs:
             node --check $_.FullName
             if ($LASTEXITCODE) {throw 'JS check failed'}
           }
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/check_launcher.ps1
+          if ($LASTEXITCODE) {throw 'Launcher decisions failed'}
           python -m unittest discover -s tests -p test_release.py
       - id: version
         env:

@@ -207,14 +207,20 @@ IMPORTING = threading.Lock()
 
 def handle(h,path,base,reply):
     local = base+'api/local-model'
-    if not path.startswith(local) and path not in (base+'settings',base+'guide.js',base+'guide.css',base+'settings.js',base+'settings.css',base+'api/settings'): return False
+    env = base+'api/environment'
+    if not path.startswith((local, env)) and path not in (base+'settings',base+'guide.js',base+'guide.css',base+'settings.js',base+'settings.css',base+'api/settings'): return False
     host=h.headers.get('Host')
-    if (host not in (f'127.0.0.1:{h.server.server_port}',f'localhost:{h.server.server_port}')
+    if (len(h.headers.get_all('Host', [])) != 1 or len(h.headers.get_all('Origin', [])) > 1
+        or host not in (f'127.0.0.1:{h.server.server_port}',f'localhost:{h.server.server_port}')
         or h.headers.get('Sec-Fetch-Site','none') not in ('none','same-origin')
         or h.headers.get('Origin','http://'+host)!='http://'+host):
         reply(403,{'error':'请从本机产品打开设置。'})
         return True
     try:
+        if path.startswith(env):
+            import environment
+            environment.handle(h, path[len(env):], reply)
+            return True
         if path.startswith(local):
             local_model(h, path[len(local):], reply)
             return True

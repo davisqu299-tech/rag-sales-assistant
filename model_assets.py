@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import zlib
 import urllib.error
 import urllib.request
@@ -65,20 +66,33 @@ def stream_file(url, target, progress, stop):
             offset = 0
         elif response.status != 206 or not response.headers.get('Content-Range', '').startswith(f'bytes {offset}-'):
             raise OSError('Range')
-        total = int(response.headers.get('Content-Length') or 0)
+        length = int(response.headers.get('Content-Length') or 0)
+        total = offset + length if length else None
+        if response.status == 206:
+            size = response.headers['Content-Range'].split('/')[-1]
+            total = int(size) if size.isdigit() else None
         received = offset
+        def report():
+            progress(min(100, received * 100 // total) if total else None, received, total)
+        report()
+        since = time.monotonic()
+        checkpoint = received
         with target.open('ab' if offset else 'wb') as f:
             while True:
                 stop()
-                block = response.read(256 * 1024)
+                block = response.read1(128 * 1024)
                 if not block:
                     break
                 received += len(block)
                 if received > LIMIT:
                     raise Corrupt()
                 f.write(block)
-                progress(min(100, received * 100 // (offset + total)) if total else None)
-        if total and received != offset + total:
+                report()
+                if time.monotonic() - since >= 90:
+                    if received - checkpoint < 1024:
+                        raise TimeoutError()
+                    since, checkpoint = time.monotonic(), received
+        if total and received != total:
             raise ConnectionError()
 
 
@@ -167,19 +181,63 @@ class Manager:
         self.cancelled = threading.Event()
         self.cloud = False
         self.busy = False
+        self.dependencies = ('numpy', 'onnxruntime', 'tokenizers', 'vc')
+        self.files = ()
+        self.finished = None
+        self.reset()
         self.update('missing', '本地模型尚未安装。')
 
-    def update(self, state, message, percent=None):
+    def reset(self):
+        self.components = dict.fromkeys((*self.dependencies, 'vectorRuntime', 'bge', 'tokenizer',
+                                         'dimensions', 'semanticSearch'), 'pending')
+        self.downloads = {}
+        self.checked_files = set()
+        self.source = None
+        self.current = None
+        self.checked = None
+        self.installed = False
+
+    def mark(self, state, *names):
         with self.lock:
-            self.info = dict(state=state, message=message, progress=percent)
+            self.components.update(dict.fromkeys(names, state))
+
+    def remember_files(self, directory, libs):
+        paths = [directory / name for name in MODELS]
+        paths.extend(libs / 'vc' / name for name in ('msvcp140.dll', 'msvcp140_1.dll'))
+        paths.extend(libs / name / '__init__.py' for name in self.dependencies[:3])
+        self.files = [(p, p.stat().st_size, p.stat().st_mtime_ns) for p in paths]
+
+    def intact(self):
+        try:
+            for path, size, mtime in self.files:
+                st = path.stat()
+                if (st.st_size, st.st_mtime_ns) != (size, mtime):
+                    return False
+            return bool(self.files)
+        except OSError:
+            return False
+
+    def update(self, state, message, percent=None, download=None):
+        with self.lock:
+            self.info = dict(state=state, message=message, progress=percent, download=download)
 
     def status(self):
         with self.lock:
             if self.cloud:
-                return dict(state='cloud', message='当前使用云端向量服务。', busy=False)
-            if self.active and self.active.proc.poll() is not None and not self.busy:
-                self.update('runtime', '本机推理服务已中断，请重新自检。')
-            return dict(self.info, busy=self.busy, ready=self.info['state'] == 'ready')
+                return dict(state='cloud', message='当前使用云端向量服务。', busy=False, ready=False,
+                            download=None, components=dict.fromkeys(self.components, 'skipped'))
+            if not self.busy and self.info['state'] == 'ready':
+                if not self.active or self.active.proc.poll() is not None:
+                    self.mark('failed', 'semanticSearch', 'vectorRuntime')
+                    self.update('runtime', '本机推理服务已中断，请重新自检。')
+                elif not self.intact():
+                    self.mark('failed', 'bge', 'semanticSearch')
+                    self.update('corrupt', '本地模型或推理组件已变化，请重新检查或修复。')
+            return dict(self.info, busy=self.busy, ready=not self.busy and self.info['state'] == 'ready',
+                        components=self.components.copy(), downloads=list(self.downloads.values()),
+                        verifiedFiles=sorted(self.checked_files),
+                        source=self.source, file=self.current, checkedAt=self.checked,
+                        installed=self.installed)
 
     def stop_if_cancelled(self):
         if self.cancelled.is_set():
@@ -191,11 +249,19 @@ class Manager:
         part = file.with_suffix(file.suffix + '.partial')
         if sha and matches(file, sha):
             return file
+        key = 'bge' if name in (ARCHIVE, 'model.onnx') else 'tokenizer' if name in MODELS else 'vectorRuntime'
+        self.current = name
         if not sha or not matches(part, sha):
-            def progress(pct):
-                self.update('download', '正在下载 ' + name, pct)
-            progress(None)
+            source = ('GitHub' if url == ASSET else 'Hugging Face' if name in MODELS else 'PyPI')
+            self.mark('downloading', key)
+            def progress(pct, received=0, total=None):
+                detail = dict(file=name, receivedBytes=received, totalBytes=total, percent=pct,
+                              source=source, attempt=attempt+1, component=key)
+                with self.lock:
+                    self.downloads[name] = detail
+                    self.update('download', '正在下载 ' + name, pct, detail)
             for attempt in range(2):
+                progress(None, part.stat().st_size if part.exists() else 0)
                 try:
                     stream_file(url, part, progress, self.stop_if_cancelled)
                     break
@@ -204,6 +270,7 @@ class Manager:
                     if attempt or not sha or getattr(error, 'code', None) in (403,404):
                         raise ConnectionError() from None
         self.stop_if_cancelled()
+        self.mark('verifying', key)
         self.update('verify', '正在校验 ' + name)
         if sha and not matches(part, sha):
             part.unlink()
@@ -211,6 +278,8 @@ class Manager:
         if not sha:
             return part
         part.replace(file)
+        with self.lock:
+            self.checked_files.add(name)
         return file
 
     def libraries(self, check, repair):
@@ -231,11 +300,16 @@ class Manager:
             except (KeyError, ValueError, OSError):
                 pass
         if check:
+            self.mark('missing', *self.dependencies)
             raise RuntimeError('runtime')
+        self.mark('missing', 'vectorRuntime', *self.dependencies)
         vc = next(item for item in LOCK['files'] if item['kind'] == 'vc')
         redist = self.fetch(vc['file'], vc['url'], vc['sha'])
         wheels = [self.fetch(item['file'], item['url'], item['sha']) for item in LOCK['files']
                   if item['kind'] == 'wheel' and not item['file'].startswith('pypdf-')]
+        self.current = None
+        self.installed = True
+        self.mark('installing', 'vectorRuntime', *self.dependencies)
         self.update('verify', '正在安装 CPU 推理组件…')
         libs = Path(tempfile.mkdtemp(prefix='vectors-', dir=self.engine))
         try:
@@ -259,7 +333,9 @@ class Manager:
         return libs
 
     def obtain(self, folder, upload, split):
+        self.source = '手动导入'
         if upload is not None:
+            self.mark('verifying', 'bge', 'tokenizer')
             if split:
                 if not 0 < split < len(upload):
                     raise Corrupt()
@@ -268,18 +344,35 @@ class Manager:
             else:
                 unpack_model(io.BytesIO(upload), folder)
         elif complete(self.cache):
+            self.source = "下载缓存"
             for name in MODELS:
                 shutil.copyfile(self.cache / name, folder / name)
+        elif any(matches(self.models / name, sha) or matches(self.cache / name, sha)
+                 for name, sha in MODELS.items()):
+            # A partial local pair only needs the absent file.
+            self.source = '本机缓存'
+            for item in LOCK['files']:
+                if item['kind'] == 'model':
+                    name = item['file']
+                    valid = next((p/name for p in (self.models,self.cache) if matches(p/name,MODELS[name])),None)
+                    if not valid:
+                        self.source = 'Hugging Face'
+                        valid = self.fetch(name, item['url'], MODELS[name])
+                    shutil.copyfile(valid, folder / name)
         else:
             try:
+                self.source = "GitHub"
                 part = self.fetch(ARCHIVE, ASSET)
                 try:
                     unpack_model(part, folder)
+                    with self.lock:
+                        self.checked_files.add(ARCHIVE)
                 finally:
                     part.unlink(missing_ok=True)
             except (OSError, ValueError, EOFError, RuntimeError) as error:
                 self.stop_if_cancelled()
                 try:
+                    self.source = 'Hugging Face'
                     for item in LOCK['files']:
                         if item['kind'] == 'model':
                             name = item['file']
@@ -288,29 +381,46 @@ class Manager:
                     if isinstance(error, Corrupt):
                         raise error
                     raise
+        self.mark('verifying', 'bge', 'tokenizer')
         self.update('verify', '正在检查模型和分词文件…')
-        if not complete(folder):
-            raise Corrupt()
+        for name, sha in MODELS.items():
+            if not matches(folder / name, sha):
+                self.current = name
+                raise Corrupt()
+        self.current = None
+        self.mark('ready', 'bge', 'tokenizer')
 
     def run(self, action, upload=None, split=0):
         new = None
         try:
             self.engine.mkdir(parents=True, exist_ok=True)
             self.cache.mkdir(exist_ok=True)
+            self.mark('checking', 'vectorRuntime', *self.dependencies, 'bge', 'tokenizer')
             paths = ([ROOT / 'models'] if self.portable else []) + [self.models]
             directory = next((p for p in paths if complete(p)), None)
-            if action == 'check' and not directory:
-                raise Corrupt()
+            if directory:
+                self.source = '内置' if directory != self.models else '本机缓存'
+                self.mark('reused', 'bge', 'tokenizer')
+            else:
+                for name, sha in MODELS.items():
+                    key = 'bge' if name == 'model.onnx' else 'tokenizer'
+                    self.mark('reused' if any(matches(p/name, sha) for p in paths) else 'missing', key)
             with tempfile.TemporaryDirectory(dir=self.engine) as tmp:
                 stage = Path(tmp)
                 if upload is not None:
                     self.obtain(stage, upload, split)
                     directory = stage
                 libs = self.libraries(action == 'check', action == 'repair')
+                self.mark('ready' if self.installed else 'reused', 'vectorRuntime', *self.dependencies)
                 if directory is None:
+                    if action == 'check':
+                        self.current = 'model.onnx' if self.components['bge']=='missing' else 'tokenizer.json'
+                        raise Corrupt()
                     self.obtain(stage, upload, split)
                     directory = stage
                 self.stop_if_cancelled()
+                self.current = None
+                self.mark('testing', 'semanticSearch', 'dimensions')
                 self.update('loading', '正在验证 CPU 推理与语义检索…')
                 new = Worker(libs, directory)
                 self.stop_if_cancelled()
@@ -323,17 +433,19 @@ class Manager:
                         for name, sha in MODELS.items():
                             if not matches(self.models / name, sha):
                                 (stage / name).replace(self.models / name)
+                    self.remember_files(self.models if directory == stage else directory, libs)
                     if self.on_change:
                         self.on_change(new)
                     previous, self.active = self.active, new
                 new = None
+                self.mark('ready', 'semanticSearch', 'dimensions')
                 self.update('ready', READY)
                 if previous:
                     previous.close()
         except Cancelled:
             self.update('cancelled', '已取消。重新下载时会尝试续传。')
         except (Corrupt, zipfile.BadZipFile):
-            self.update('corrupt', '文件缺失、损坏或版本不符。请重新下载或导入本项目指定的两个文件。')
+            self.update('corrupt', (self.current + ' ' if self.current else '') + '文件缺失、损坏或版本不符。请重新下载或导入本项目指定的两个文件。')
         except OSError as e:
             if getattr(e, 'errno', None) == 28:
                 self.update('disk', '磁盘空间不足，清理后请重试。')
@@ -347,12 +459,28 @@ class Manager:
             if new:
                 new.close()
             with self.lock:
+                self.checked = time.time()
+                state = self.info['state']
+                if state == 'runtime' and self.components['dimensions'] == 'testing':
+                    self.mark('failed', *self.dependencies)
+                if state != 'ready':
+                    label = 'cancelled' if state == 'cancelled' else 'failed'
+                    for name, value in self.components.items():
+                        if value not in ('ready', 'reused', 'missing', 'pending'):
+                            self.components[name] = label
+                    if state == 'runtime':
+                        self.mark(label, 'vectorRuntime')
+                    if state == 'corrupt':
+                        self.mark(label, 'tokenizer' if self.current == 'tokenizer.json' else 'bge')
                 self.busy = False
+            if self.finished:
+                self.finished()
 
     def start(self, action='install', upload=None, split=0):
         with self.lock:
             if self.cloud or self.busy:
                 raise ValueError('当前使用云端向量或已有任务正在准备。')
+            self.reset()
             self.busy = True
             self.cancelled.clear()
             self.update('verify', '正在检查本机文件…')

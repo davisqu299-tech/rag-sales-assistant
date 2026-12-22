@@ -72,7 +72,7 @@ function draw(doc){
   const field=(n,label,hint,type='text')=>'<div class="field"><div class="label"><label for="'+s+n+'">'+label+'</label>'+tip(helpText[n]||hint)+'</div><div class="entry"><input autocomplete="off" spellcheck="false" id="'+s+n+'" type="'+type+'" placeholder="'+hint+'">'+(type==='password'?'<button class="soft" id="'+s+'eye">显示</button>':'')+'</div></div>';
   section.innerHTML='<div class="sec"><i>'+icon(nav,18)+'</i><h2>'+slotName[s]+'</h2>'+tip(descriptions[s])+'</div>'+
    '<div class="modes"><label><input name="'+s+'" type="radio" id="'+s+'off">'+(s==='vector'?'本地 BGE · 推荐':s==='text'&&page==='outreach'?'本地规则':s==='text'?'仅示例回放':'关闭')+'</label><label><input name="'+s+'" type="radio" id="'+s+'on">'+(s==='vector'?'云端向量 API':s==='text'&&page==='outreach'?'AI 生成':'自定义接口')+'</label></div>'+
-   (s==='vector'?'<div id="local-panel"><strong>bge-small-zh-v1.5　·　512 维　·　CPU</strong><p class="hint">在本机查找相关原文，无需向量 API 密钥。</p><p id="bge" role="status"></p><progress id="progress" max="100" hidden></progress><div class="buttons"><button id="install" class="btn">开始准备</button><button id="cancel" class="btn" hidden>取消下载</button><button id="check" class="btn">运行自检</button><button id="import" class="btn">导入本地模型</button><input id="pick" type="file" accept=".zip,.onnx,.json" multiple hidden></div><details><summary>查看解决方法</summary><p>重试会保留已下载的组件。如果下载受限，从 <a href="https://github.com/davisqu299-tech/rag-sales-assistant/releases" target="_blank" rel="noopener">发布页 ↗</a> 获取独立 BGE 资源包，直接选择 ZIP，或同时选中 model.onnx 和 tokenizer.json。仅接受本项目固定版本，导入不会上传文件。源码版仍需在首次使用时联网获取推理依赖。</p><p>若运行组件加载失败，请检查磁盘空间和 Windows x64 运行库，或切换为云端向量 API。你仍可查看历史和体验示例。</p></details></div>':'')+
+   (s==='vector'?'<div id="local-panel"><strong>bge-small-zh-v1.5　·　512 维　·　CPU</strong><p class="hint">在本机查找相关原文，无需向量 API 密钥。</p><p id="bge" role="status"></p><progress id="progress" max="100" hidden></progress><div class="buttons"><button id="install" class="btn">开始准备</button><button id="cancel" class="btn" hidden>取消下载</button><button id="check" class="btn">运行自检</button><button id="import" class="btn">导入本地模型</button><input id="pick" type="file" accept=".zip,.onnx,.json" multiple hidden></div><details><summary>查看解决方法</summary><p>重试会保留已下载的组件。下载受限时，可查看 <a href="https://github.com/davisqu299-tech/rag-sales-assistant/releases" target="_blank" rel="noopener">发布页 ↗</a> 是否已提供 BGE 资源包。可导入指定 ZIP，或同时选中 model.onnx 和 tokenizer.json。仅接受本项目固定版本，导入不会上传文件。源码版仍需在首次使用时联网获取推理依赖。</p><p>若运行组件加载失败，请检查磁盘空间和 Windows x64 运行库，或切换为云端向量 API。你仍可查看历史和体验示例。</p></details></div>':'')+
    '<div id="'+s+'config">'+(s!=='text'?'<label class="reuse"><input type="checkbox" id="'+s+'reuse"> 复用文字服务的地址及密钥</label>':'')+
    field('base','接口地址 Base URL','https://api.example.com/v1')+
    field('model','模型 ID','填写实际模型标识')+
@@ -186,10 +186,11 @@ async function task(op,body,split){
 }
 window.showLocalModel=d=>{
   current=d;
+  showHealth(d);
   if(!$('bge'))return;
   verified=d.verified;
   const cloud=d.state==='cloud';
-  $('bge').textContent=cloud?'保存本地 BGE 选项后即可开始准备。':d.message+(d.progress!=null?' · '+d.progress+'%':'');
+  $('bge').textContent=cloud?'保存本地 BGE 选项后即可开始准备。':d.detail;
   $('progress').hidden=!d.busy;
   if(d.progress==null)$('progress').removeAttribute('value');
   else $('progress').value=d.progress;
@@ -207,4 +208,37 @@ window.showLocalModel=d=>{
   const usable=!dirty&&d.verified.text&&(cloud?d.verified.vector:d.ready);
   $('next-link').hidden=!usable;
   $('next-link').textContent='已保存并通过测试 · 上传第一份业务资料 →';
+};
+
+const healthLabels={
+  pending:'等待检查', checking:'正在检查', missing:'尚未安装', cached:'已有缓存',
+  downloading:'正在下载',installing:'安装中',verifying:'校验中', testing:'自检中',
+  reused:'已复用',ready:'正常',failed:'未通过',skipped:'已跳过',cancelled:'已取消'
+};
+function showHealth(d){
+  const labels={python:'Python '+d.versions.python,sqlite:'SQLite',pdf:'PDF 解析',database:'本地数据库',
+                vectorRuntime:'向量推理组件',bge:'本地 BGE',tokenizer:'分词文件',dimensions:'向量维度',semanticSearch:'语义检索'};
+  const list=$('health-list');
+  list.replaceChildren();
+  for(const [key,name] of Object.entries(labels)){
+    const row=document.createElement('div'), term=document.createElement('dt'), value=document.createElement('dd');
+    const state=d.components[key];
+    term.textContent=name;
+    value.textContent=state==='ready' && key==='dimensions'?'512 维':state==='ready' && key==='semanticSearch'?'通过':
+        !d.busy && state==='pending'?'未执行':healthLabels[state] || '未知';
+    value.className=['ready','reused'].includes(state)?'passed':state==='skipped'?'':'pending';
+    row.append(term,value);
+    list.append(row);
+  }
+  $('last-check').textContent=d.busy?'正在更新检测结果…':'最近检查　'+(d.lastCheck?.slice(11,19)||'尚未完成');
+  $('recheck').disabled=d.busy;
+  $('recheck').textContent=d.busy?'正在检查…':'重新检查运行环境';
+  const m=d.models;
+  $('text-config').textContent=m.textInvalid?'待修复':!m.textConfigured?'未配置（可选）':m.textVerified?'已验证':'已保存，待验证';
+  $('vector-config').textContent=m.vectorMode==='local'?'本地 BGE':!m.vectorConfigured?'云端 · 待修复':m.vectorVerified?'云端 · 已验证':'云端 · 待验证';
+}
+$('go-text').onclick=()=>{
+  if(!$('texton'))return;
+  $('texton').focus();
+  $('texton').scrollIntoView({block:'center'});
 };

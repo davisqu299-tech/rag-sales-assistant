@@ -2,7 +2,10 @@
 <style>body{background:#eef6f0;color:#14382c;font:16px/1.9 system-ui;margin:0}main{max-width:760px;background:white;margin:5vh auto;padding:5%;border-radius:22px}small,h2{color:#146349}img{width:100%;border-radius:14px;border:1px solid #d9e9de}</style><main>
 <h1>RAG 销售助手</h1>
 <h2>01　解压后双击「启动产品.cmd」</h2>
-<p>Windows 10 / 11 x64。源码首次启动会联网获取 Python 和 PDF 组件，打开网页后再准备本地 BGE。完整 Windows 便携包已包含这些组件，可离线启动。浏览器没有打开时，复制启动窗口里的本机地址。</p>
+<p>Windows 10 / 11 x64。源码首次启动会联网获取 Python、PDF 和向量组件。黑色窗口每次都会检查环境，已有组件会直接复用。完整 Windows 便携包已包含这些组件，可离线启动。浏览器没有打开时，复制启动窗口里的本机地址。</p>
+<p>下载百分比只对应当前文件。默认等本地向量模型自检完成，3 秒后打开网页。准备期间按 <b>S</b> 先看示例，后台继续下载。向量准备失败时仍会在 8 秒后打开网页。倒计时按 Enter 可立即进入。遇到异常时可按 R 重试、D 看诊断、Q 退出。</p>
+<img src="docs/images/launcher.png" alt="实际 CMD 检测记录">
+<p>点击网页右上角查看本机环境。默认本地 BGE 显示 512 维及语义检索通过时即可用于检索。文本 API 属于可选配置。启用云端向量时启动会跳过 BGE。</p>
 <h2>02　试用内置手册</h2>
 <p>选择「开始体验」，点击“这个套餐能商用吗？”，选「团队版」，点「第 4 页 · 商用授权」核对原文。示例使用固定回放，不产生 API 费用。</p>
 <img src="docs/images/result.png" alt="示例引用定位">

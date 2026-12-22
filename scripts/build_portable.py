@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 root=Path(__file__).resolve().parent.parent
 lock=json.loads((root/'runtime-lock.json').read_text('utf8'))
 slug,page=lock['id'],lock['page']
-version=sys.argv[1] if len(sys.argv)>1 else '1.0.0-rc.2'
+version=sys.argv[1] if len(sys.argv)>1 else '1.0.0-rc.3'
 if not re.fullmatch(r'\d+\.\d+\.\d+(-rc\.\d+)?',version):raise ValueError('Invalid version')
 dest=Path(os.environ.get('STUDIO_RELEASE_DIR',root/'release'))
 dest.mkdir(exist_ok=True,parents=True)
@@ -34,7 +34,7 @@ tree(root/'config_ui','app/config_ui/',lambda f:f.suffix in ['.html','.css','.js
 if '-rc.' not in version:
     if os.getenv('STUDIO_REDISTRIBUTION_APPROVED')!='yes' or not re.fullmatch('[a-f0-9]{40}', os.getenv('GITHUB_SHA','')):
         raise SystemExit('Formal distribution requires a reviewed commit and distribution approval.')
-for module in ('bge_runtime contracts evidence_rules knowledge local_vectors model model_assets '
+for module in ('bge_runtime environment contracts evidence_rules knowledge local_vectors model model_assets '
                'pipeline retrieval server steps storage studio').split():
     add(root/(module+'.py'),'app/'+module+'.py')
 tree(root/'web','app/web/',lambda f:f.suffix in ('.js','.html','.css','.svg'))
