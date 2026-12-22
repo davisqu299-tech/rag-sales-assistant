@@ -2,6 +2,7 @@
 import argparse
 import os
 import bge_runtime
+import model_assets
 import binascii
 import errno
 from concurrent.futures import ThreadPoolExecutor
@@ -90,6 +91,11 @@ class Store:
                        billing=CASE remote WHEN 1 THEN 'review' ELSE 'released' END,
                        message='旧任务执行中断，请核对结果。' WHERE state='running' AND payload IS NULL"""
             )
+            # Never silently resubmit an interrupted paid request on startup.
+            if self.bge_web:
+                db.execute("""UPDATE tasks SET state=CASE remote WHEN 1 THEN 'review' ELSE 'failed' END,
+                            billing=CASE remote WHEN 1 THEN 'review' ELSE 'released' END,
+                            message='上次任务被中断，请核对结果后再操作。' WHERE state='running'""")
             pending = db.execute(
                 "SELECT ws,task FROM tasks WHERE state='running' AND payload IS NOT NULL"
             ).fetchall()
@@ -115,7 +121,10 @@ class Store:
         # Local providers validate their files and load before opening the store.
         if self.bge_web:
             self.text_provider.ready()
-            if isinstance(self.embedding_provider, bge_runtime.Unavailable):
+            if not self.local_vectors:
+                self.embedding_provider.ready()
+            if isinstance(self.embedding_provider, bge_runtime.Unavailable) or (
+                    isinstance(self.embedding_provider, model_assets.Worker) and self.embedding_provider.proc.poll() is not None):
                 raise model.ProviderError("rejected", "本机向量服务未就绪，可查看历史记录。")
         elif not self.local_vectors:
             self.embedding_provider.ready(text=self.exchange is None)
@@ -613,34 +622,40 @@ def profiles(doc):
     v=model.Service(doc['vector']) if doc['vector']['enabled'] else bge_runtime.load(os.environ,t)
     return t,v
 
-def diagnostic(repair=False):
-    import local_vectors
-    if repair: local_vectors.install("huggingface.co")
-    try:
-        b=local_vectors.LocalVectors()
-        import numpy as np
-        answer,wrong,q=b.embeddings(['退款申请请前往售后中心。','今天天气晴朗。',b.QUERY_PREFIX+'退货在哪里办理？'])
-        if all(map(bge_runtime.valid,[q,answer,wrong])) and np.dot(q,answer)>np.dot(q,wrong):
-            return '本机 BGE 已就绪 · CPU · 512 维 · 检索通过'
-    except (ValueError,RuntimeError,OSError,ImportError): pass
-    return '本机 BGE 未就绪，可修复或选用云端向量。'
+def attach(server, doc):
+    store = server.store
 
-def attach(server):
-    def apply(doc):
-        store=server.store
+    def activate(worker):
+        with studio.LOCK:
+            if not manager.cloud:
+                store.embedding_provider = worker
+
+    manager = server.assets = model_assets.Manager(studio.HOME, activate)
+    manager.cloud = doc['vector']['enabled']
+
+    def apply(settings):
         with store.db() as db:
             if db.execute("SELECT 1 FROM tasks WHERE state IN ('running','clarify')").fetchone():
                 raise ValueError('请先完成当前任务。')
-        t,v=profiles(doc)
-        studio.save(doc)
-        store.text_provider,store.embedding_provider=t,v
-        store.local_vectors=getattr(v,'LOCAL',False)
-    server.apply_settings=apply
-    def status(repair=False):
-        result=diagnostic(repair)
-        if repair: apply(studio.load())
-        return result
-    server.local_status=status
+        cloud = settings['vector']['enabled']
+        studio.save(settings)
+        store.text_provider = model.Service(settings['text'])
+        manager.cloud = cloud
+        store.local_vectors = not cloud
+        if cloud:
+            manager.cancelled.set()
+            store.embedding_provider = model.Service(settings['vector'])
+        else:
+            store.embedding_provider = manager.active or bge_runtime.Unavailable()
+            if (not manager.active or manager.active.proc.poll() is not None) and not manager.busy:
+                manager.start()
+
+    server.apply_settings = apply
+    server.local_status = lambda: manager.status()['message']
+    if not manager.cloud:
+        manager.start('check' if manager.portable else 'install')
+
+
 def main():
     p = argparse.ArgumentParser()
     p.add_argument("--port", type=int)
@@ -652,9 +667,11 @@ def main():
     args = p.parse_args()
     data=args.data_dir or DEFAULT_DATA
     with bind_server(args.port,manual=False) as server, storage.exclusive_writer(data):
-        t,v=profiles(studio.load())
+        doc = studio.load()
+        t = model.Service(doc['text'])
+        v = model.Service(doc['vector']) if doc['vector']['enabled'] else bge_runtime.Unavailable()
         server.store=Store(data,args.readonly,args.index_limit,args.ask_limit,text_provider=t,vector_provider=v)
-        attach(server)
+        attach(server, doc)
         url = f"http://127.0.0.1:{server.server_port}/rag/"
         print(f"本次访问地址  {url}", flush=True)
         print("请保持此窗口打开，按 Ctrl+C 停止服务。", flush=True)
@@ -672,7 +689,10 @@ def main():
         except KeyboardInterrupt:
             pass
         finally:
+            server.assets.cancelled.set()
             server.store.close()
+            if server.assets.active:
+                server.assets.active.close()
 
 
 if __name__ == "__main__":

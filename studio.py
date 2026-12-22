@@ -155,8 +155,59 @@ def test(c,stage,slot):
     if c['key']: actual=actual.replace(c['key'],'***')
     return f'{label} · {actual} · {round((time.monotonic()-start)*1000)} ms · 用量 {usage or "未返回"}'
 
+VERIFIED = {}
+
+
+def verified(doc):
+    return {key: cfg['enabled'] and VERIFIED.get(key) == cfg for key, cfg in doc.items()}
+
+
+def local_model(h, endpoint, reply):
+    from model_assets import LIMIT
+    manager = h.server.assets
+    if not endpoint and h.command == 'GET':
+        doc = load()
+        meta = ROOT.parent / 'manifest.json' if ROOT.name == 'app' else None
+        info = json.loads(meta.read_text('utf8')) if meta and meta.exists() else {}
+        reply(200, {**manager.status(), 'text': doc['text']['enabled'], 'verified': verified(doc),
+                    'version': info.get('version', '源码版'), 'commit': info.get('commit', '')})
+        return
+    if (h.command != 'POST' or h.headers.get('Origin') != 'http://' + h.headers['Host']
+            or h.headers.get_all('X-Studio') != [TOKEN]):
+        reply(403, {'error':'请从本机模型设置页重新操作。'})
+        return
+    size = int(h.headers.get('Content-Length', '0'))
+    if endpoint == '/cancel':
+        manager.cancelled.set()
+    elif endpoint == '/import':
+        if not 0 < size <= LIMIT or h.headers.get_content_type() != 'application/octet-stream':
+            raise ValueError('请选择本项目的模型 ZIP 或完整的两个模型文件，合计不超过 112 MiB。')
+        if not IMPORTING.acquire(False):
+            raise ValueError('一次只能导入一个模型。')
+        try:
+            if manager.busy or manager.cloud:
+                raise ValueError('请先结束下载并切换为本地 BGE。')
+            h.connection.settimeout(45)
+            body = h.rfile.read(size)
+            if len(body) != size:
+                raise ValueError('文件传输不完整，请重新选择。')
+            manager.start('import', body, int(h.headers.get('X-Onnx-Length', '0')))
+        finally:
+            IMPORTING.release()
+    elif endpoint in ('/check', '/install') and not size:
+        manager.start('check' if endpoint == '/check' else
+                      'repair' if h.headers.get('X-Repair') == '1' else 'install')
+    else:
+        raise ValueError('不支持此操作。')
+    reply(202, manager.status())
+
+
+IMPORTING = threading.Lock()
+
+
 def handle(h,path,base,reply):
-    if path not in (base+'settings',base+'guide.js',base+'guide.css',base+'settings.js',base+'settings.css',base+'api/settings'): return False
+    local = base+'api/local-model'
+    if not path.startswith(local) and path not in (base+'settings',base+'guide.js',base+'guide.css',base+'settings.js',base+'settings.css',base+'api/settings'): return False
     host=h.headers.get('Host')
     if (host not in (f'127.0.0.1:{h.server.server_port}',f'localhost:{h.server.server_port}')
         or h.headers.get('Sec-Fetch-Site','none') not in ('none','same-origin')
@@ -164,13 +215,17 @@ def handle(h,path,base,reply):
         reply(403,{'error':'请从本机产品打开设置。'})
         return True
     try:
+        if path.startswith(local):
+            local_model(h, path[len(local):], reply)
+            return True
         if path!=base+'api/settings':
             name=path.split('/')[-1]
             if name=='settings': name+='.html'
             reply(200,(ROOT/'config_ui'/name).read_bytes(),{'html':'text/html','js':'text/javascript','css':'text/css'}[name.split('.')[-1]]+'; charset=utf-8')
             return True
         if h.command=='GET':
-            reply(200,{'doc':public(load()),'token':TOKEN,'local':h.server.local_status()})
+            doc=load()
+            reply(200,{'doc':public(doc),'verified':verified(doc),'token':TOKEN,'local':h.server.local_status()})
             return True
         if h.command!='POST' or h.headers.get('Origin')!='http://'+host or h.headers.get('X-Studio')!=TOKEN or h.headers.get_content_type()!='application/json':
             reply(403,{'error':'设置会话失效，请刷新。'})
@@ -183,12 +238,19 @@ def handle(h,path,base,reply):
             doc=merge(data['doc'])
             if op=='save':
                 h.server.apply_settings(doc)
-                reply(200,{'doc':public(doc),'message':'已保存在本机。新任务使用新配置。'})
+                for slot in doc:
+                    if doc[slot] != VERIFIED.get(slot):
+                        VERIFIED.pop(slot, None)
+                reply(200,{'doc':public(doc),'verified':verified(doc),'message':'已保存在本机。新任务使用新配置。'})
                 return True
         if op=='check': message='本地格式检查通过，尚未请求模型。'
-        elif op=='local': message=h.server.local_status(True)
         elif op in ('connect','call','business') and data.get('consent') is True and doc[data['slot']]['enabled']:
-            message=test(doc[data['slot']],op,data['slot'])
+            slot = data['slot']
+            if op == 'business':
+                VERIFIED.pop(slot, None)
+            message=test(doc[slot],op,slot)
+            if op == 'business':
+                VERIFIED[slot] = doc[slot]
         else: raise ValueError('请先启用并确认测试。')
         reply(200,{'message':message})
     except (TypeError,AttributeError,IndexError,KeyError,ValueError,OverflowError) as exc:

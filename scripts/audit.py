@@ -14,10 +14,15 @@ def audit(name,read):
 if len(sys.argv)>1:
     with zipfile.ZipFile(sys.argv[1]) as z:
         index=json.loads(z.read('manifest.json'))['files']
-        assert set(index)|{'manifest.json'}==set(z.namelist())
+        assert set(index)|{'manifest.json'}==set(z.namelist()) and len(index)+1==len(z.namelist())
+        assert all(key in index for key in ('runtime/python.exe','runtime/vectors/vc/msvcp140_1.dll',
+                   'models/model.onnx','models/tokenizer.json','app/server.py','app/model_assets.py',
+                   'licenses/tokenizers-Apache-2.0.txt','licenses/FlagEmbedding-MIT.txt'))
         for name,digest in index.items():
-            assert not name.startswith('/') and '..' not in name.split('/')
+            assert not name.startswith('/') and '..' not in name.split('/') and '\\' not in name and ':' not in name
             assert hashlib.sha256(z.read(name)).hexdigest()==digest
+            if name.startswith('app/') or not name.startswith(('runtime/','licenses/','models/')):
+                assert (root/name.removeprefix('app/')).read_bytes()==z.read(name)
             audit(name,lambda:z.read(name))
 else:
     import os

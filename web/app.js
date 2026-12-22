@@ -264,7 +264,7 @@ async function refresh(version, reset = false) {
     $("input-current").textContent = state.name + " · 使用已保存的原文重新提取";
     changeSource(imported ? "current" : "file");
   }
-    $("environment").textContent = state.readonly ? "本地只读预览" : "本机工作区";
+    window.dispatchEvent(new Event("model-change"));
   const options = state.versions.map((v) => {
     const o = el(
       "option",
@@ -453,6 +453,11 @@ window.onhashchange = () => {
   try {
     await api("session", {});
     await refresh();
+    if (location.hash === '#upload') {
+      $('import-card').open=true;
+      changeSource('file');
+      $('file').focus();
+    } else if(location.hash==='#example') await window.openSampleBook();
     const task =
       state.running || JSON.parse(sessionStorage.getItem(pendingKey) || "null");
     if (task) await monitor(task.task, task.action, task.version);
@@ -466,6 +471,7 @@ async function replayExample(){
   if(busy)return;
   await refresh(1,true);
   history.pushState(null,'','#chat');
+  sessionStorage.setItem('rag-return','#chat');
   view();
   state.history=[{question:'这个套餐能商用吗？',result:{kind:'clarify',text:'示例回放 · 你购买的是标准版还是团队版？',refs:[]}}];
   state.suggestions=[];
@@ -478,10 +484,30 @@ async function replayExample(){
       renderChat();
       const again=el('button','再次回放','chip');
       again.onclick=replayExample;
-      choices.append(again);
+      const config=el('a','配置模型，试用自己的资料 →','chip');
+      config.href='/rag/settings';
+      choices.append(again,config);
     };
     choices.append(b);
   }
 }
 $('play-example').onclick=replayExample;
 window.studioExample=replayExample;
+window.openSampleBook=async()=>{
+  if(busy) return;
+  await refresh(1,true);
+  location.hash='knowledge';
+  view();
+  $('play-example').focus();
+};
+window.rebuildNeeded=()=>Boolean(state?.needsRebuild && state.version!==1);
+window.syncModel=async()=>{
+  if (!state || busy || stale) return;
+  const current=state;
+  const fresh=await api('state?version='+state.version);
+  if(current!==state || busy) return;
+  for(const key of ['configurationError','needsRebuild','localVectors','model','embeddingModel','textProvider']){
+    state[key]=fresh[key];
+  }
+  controls();
+};

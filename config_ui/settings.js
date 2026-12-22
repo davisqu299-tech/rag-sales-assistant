@@ -48,12 +48,12 @@ const slotName={text: page==='outreach'?'邀约文案生成':page==='video'?'文
 const protocols={chat:'Chat Completions',responses:'Responses',embeddings:'Embeddings',frames:'抽帧 · 多图 Chat',video:'整段 MP4 · Chat video_url',files:'文件上传 + Responses 视频工具',gemini:'Gemini generateContent'};
 const descriptions={
  text:page==='rag'?'从手册提取问答并作答。示例回放不使用模型。':page==='outreach'?'生成个性化英文文案。只有点击预览才会生成，条款由程序锁定。':'从画面依据生成分镜，改稿时复用已有证据。',
- vector:'把手册与问题转换为向量，按含义找原文。例如“买了不满意能退吗”可匹配“售后及退款政策”。本机 BGE 自动准备，向量计算无需密钥。云端检索会上传文本并可能收费。更换向量模型后需重建索引，旧资料及问答保留。使用本机 BGE 时，文本服务仍会收到相关片段。',
+ vector:'把手册与问题转换为向量，按含义找原文。例如“买了不满意能退吗”可匹配“售后及退款政策”。Windows 完整版内置 BGE，源码版首次运行自动准备，向量计算无需密钥。云端检索会上传文本并可能收费。更换向量模型后需重建索引，旧资料及问答保留。使用本机 BGE 时，文本服务仍会收到相关片段。',
  video:'整段模式上传视频。抽帧模式仅发送采样图片，不能识别音频或所有连续动作。模型需支持所选输入。',
  link:'只提交受支持的公开 YouTube 链接。请核对服务商文档，普通聊天模型不能直接读取网页。'
 };
 const helpText={base:'从服务商文档复制 API 根地址，包含版本路径，例如 https://api.example.com/v1。不要追加 /chat/completions。地址改变时须重新输入密钥。',model:'填写控制台中当前账号有权调用的完整模型标识。显示名称与实际 ID 可能不同。',key:'从服务商控制台获取访问密钥。接口通过密钥认证及计费。只有本机 HTTP 服务可以留空。',protocol:'请选择服务商文档规定的请求格式。即使连接成功，不支持的输入类型或输出格式仍会导致任务失败。'};
-let token, local, original, dirty=false;
+let token, local, original, dirty=false, verified={}, current;
 const tip=(msg)=>'<span class="tooltip"><button type="button" aria-label="查看说明" class="info">ⓘ</button><span role="tooltip">'+msg+'</span></span>';
 $('product').hidden=false;$('product').textContent=title;
 $('intro').textContent=intro;
@@ -71,8 +71,8 @@ function draw(doc){
   const c=doc[s],section=document.createElement('section');
   const field=(n,label,hint,type='text')=>'<div class="field"><div class="label"><label for="'+s+n+'">'+label+'</label>'+tip(helpText[n]||hint)+'</div><div class="entry"><input autocomplete="off" spellcheck="false" id="'+s+n+'" type="'+type+'" placeholder="'+hint+'">'+(type==='password'?'<button class="soft" id="'+s+'eye">显示</button>':'')+'</div></div>';
   section.innerHTML='<div class="sec"><i>'+icon(nav,18)+'</i><h2>'+slotName[s]+'</h2>'+tip(descriptions[s])+'</div>'+
-   '<div class="modes"><label><input name="'+s+'" type="radio" id="'+s+'off">'+(s==='vector'?'本地 BGE · 推荐':s==='text'&&page==='outreach'?'本地规则':s==='text'?'示例与模板':'关闭')+'</label><label><input name="'+s+'" type="radio" id="'+s+'on">'+(s==='vector'?'云端向量 API':s==='text'&&page==='outreach'?'AI 生成':'自定义接口')+'</label></div>'+
-   (s==='vector'?'<p class="hint" id="bge"></p><button class="soft" data-op="local">自检与修复 BGE</button>':'')+
+   '<div class="modes"><label><input name="'+s+'" type="radio" id="'+s+'off">'+(s==='vector'?'本地 BGE · 推荐':s==='text'&&page==='outreach'?'本地规则':s==='text'?'仅示例回放':'关闭')+'</label><label><input name="'+s+'" type="radio" id="'+s+'on">'+(s==='vector'?'云端向量 API':s==='text'&&page==='outreach'?'AI 生成':'自定义接口')+'</label></div>'+
+   (s==='vector'?'<div id="local-panel"><strong>bge-small-zh-v1.5　·　512 维　·　CPU</strong><p class="hint">在本机查找相关原文，无需向量 API 密钥。</p><p id="bge" role="status"></p><progress id="progress" max="100" hidden></progress><div class="buttons"><button id="install" class="btn">开始准备</button><button id="cancel" class="btn" hidden>取消下载</button><button id="check" class="btn">运行自检</button><button id="import" class="btn">导入本地模型</button><input id="pick" type="file" accept=".zip,.onnx,.json" multiple hidden></div><details><summary>查看解决方法</summary><p>重试会保留已下载的组件。如果下载受限，从 <a href="https://github.com/davisqu299-tech/rag-sales-assistant/releases" target="_blank" rel="noopener">发布页 ↗</a> 获取独立 BGE 资源包，直接选择 ZIP，或同时选中 model.onnx 和 tokenizer.json。仅接受本项目固定版本，导入不会上传文件。源码版仍需在首次使用时联网获取推理依赖。</p><p>若运行组件加载失败，请检查磁盘空间和 Windows x64 运行库，或切换为云端向量 API。你仍可查看历史和体验示例。</p></details></div>':'')+
    '<div id="'+s+'config">'+(s!=='text'?'<label class="reuse"><input type="checkbox" id="'+s+'reuse"> 复用文字服务的地址及密钥</label>':'')+
    field('base','接口地址 Base URL','https://api.example.com/v1')+
    field('model','模型 ID','填写实际模型标识')+
@@ -84,7 +84,7 @@ function draw(doc){
   for(const f of ['model','base','timeout','protocol']) $(s+f).value=c[f];
   $(s+(c.enabled?'on':'off')).checked=true;
   if(s!=='text')$(s+'reuse').checked=c.reuse;
-  if(s==='vector')$('bge').textContent=local;
+  if(s==='vector') wireLocal();
   $(s+'eye').onclick=()=>{const k=$(s+'key');k.type=k.type==='text'?'password':'text';$(s+'eye').textContent=k.type==='text'?'隐藏':'显示'};
   section.querySelectorAll('[data-op]').forEach(b=>b.onclick=()=>run(b.dataset.op,s));
  }
@@ -103,11 +103,13 @@ function update(){
  $('cap').replaceChildren();
  for(const [s,c] of Object.entries(doc)){
   $(s+'config').hidden=!c.enabled;
+  if(s==='vector') $('local-panel').hidden=c.enabled;
   for(const n of ['base','key'])$(s+n).closest('.field').hidden=c.reuse;
   const a=c.reuse?doc.text:c,prev=original[c.reuse?'text':s];
   const ready=(a.key||(!a.clear&&prev.base===a.base&&prev.hasKey)||a.base.startsWith('http://'))&&c.model&&a.base;
   const line=document.createElement('div');line.className='line';
-  line.innerHTML=slotName[s]+'<span class="badge '+(c.enabled&&ready?'':'wait')+'">'+(c.enabled?(ready?'待验证':'待补全'):s==='vector'?'本机':s==='text'&&page==='outreach'?'本地规则':'未启用')+'</span>';
+  const passed=c.enabled ? !dirty&&verified[s] : s==='vector'&&current?.ready;
+  line.innerHTML=slotName[s]+'<span class="badge '+(passed?'':'wait')+'">'+(c.enabled?(ready?(!dirty&&verified[s]?'业务测试通过':'待验证'):'待补全'):s==='vector'?(current?.ready?'本地已就绪':current?.busy?'准备中':'待准备'):'未启用')+'</span>';
   $('cap').append(line);
   $(s+'note').textContent=c.enabled&&a.base!==prev.base&&prev.hasKey?'接口地址已更改，请重新输入密钥。':s==='vector'?'变更向量接口后需重新建库，历史记录保留。':descriptions[s];
  }
@@ -115,7 +117,7 @@ function update(){
 async function run(op,slot){
  const consent=!!op&&!['save','check','local'].includes(op);
  if(consent&&!confirm('本次测试可能产生少量 API 费用，将使用内置测试样例，不会发送你的业务资料。是否继续？'))return;
- if(op==='local'&&!confirm('文件缺失或损坏时会下载约 95 MB 的本地模型。是否继续？'))return;
+
  const request=op?{method:'POST',headers:{'Content-Type':'application/json','X-Studio':token},body:JSON.stringify({doc:read(),op,slot,consent})}:{};
  document.querySelectorAll('button').forEach(b=>b.disabled=true);
  try{
@@ -124,20 +126,85 @@ async function run(op,slot){
   if(!res.ok)throw Error(data.error||'请求失败，请刷新重试。');
   if(data.token)token=data.token;
   if(data.local)local=data.local;
-  if(data.doc){original=data.doc;draw(original);dirty=false}
-  if(op==='local')$('bge').textContent=data.message;
+  if(data.doc){original=data.doc;verified=data.verified;dirty=false;draw(original)}
+  if(!op && !original.text.enabled && location.hash==='#text'){
+    $('texton').checked=true;
+    update();
+    $('textbase').focus();
+  }
+
   if(data.message)report(data.message);
  }catch(e){report(e.message,true)}
- finally{document.querySelectorAll('button').forEach(b=>b.disabled=false)}
+ finally{
+   document.querySelectorAll('button').forEach(b=>b.disabled=false);
+   window.dispatchEvent(new Event('model-change'));
+ }
 }
-$('body').oninput=()=>{dirty=true;update()};
+$('body').oninput=()=>{dirty=true;if($('next-link'))$('next-link').hidden=true;update()};
 $('sample').onclick=()=>location.assign('./');
 $('test').onclick=()=>run('check');
 $('save').onclick=()=>run('save');
 $('reset').onclick=()=>{if(confirm('恢复默认设置并标记清除所有密钥？点击保存后生效。')){
  const d=structuredClone(original);
  for(const s in d)Object.assign(d[s],{enabled:false,key:'',model:'',base:'',hasKey:false,reuse:false,timeout:60,protocol:slots[s][0]});
- draw(d);for(const s in d)$(s+'clear').checked=true;dirty=true;update();
+ draw(d);for(const s in d)$(s+'clear').checked=true;dirty=true;if($('next-link'))$('next-link').hidden=true;update();
 }};
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
 run();
+
+function wireLocal(){
+  $('bge').textContent=local;
+  $('install').onclick=()=>task('install');
+  $('cancel').onclick=()=>task('cancel');
+  $('check').onclick=()=>task('check');
+  $('import').onclick=()=>$('pick').click();
+  $('pick').onchange=()=>{
+    const files=Array.from($('pick').files);
+    $('pick').value='';
+    const weights=files.find(f=>f.name==='model.onnx');
+    const tokenizer=files.find(f=>f.name==='tokenizer.json');
+    if(files.length===1 && /\.zip$/i.test(files[0].name)) task('import',files[0]);
+    else if(files.length===2 && weights && tokenizer) task('import',new Blob([weights,tokenizer]),weights.size);
+    else report('请选择一个模型资源 ZIP，或同时选中 model.onnx 和 tokenizer.json。',true);
+  };
+}
+async function task(op,body,split){
+  const headers={'X-Studio':token};
+  if(body){
+    if(body.size>112*1024*1024)return report('文件超过 112 MiB，请选择 BGE 模型资源包。',true);
+    headers['Content-Type']='application/octet-stream';
+    if(split)headers['X-Onnx-Length']=String(split);
+  }
+  if(current?.state==='runtime') headers['X-Repair']='1';
+  try {
+    const res=await fetch('api/local-model/'+op,{method:'POST',headers,body});
+    const result=await res.json();
+    if(!res.ok)throw Error(result.error);
+    $('report').hidden=true;
+    window.dispatchEvent(new Event('model-change'));
+  } catch(e){report(e.message,true)}
+}
+window.showLocalModel=d=>{
+  current=d;
+  if(!$('bge'))return;
+  verified=d.verified;
+  const cloud=d.state==='cloud';
+  $('bge').textContent=cloud?'保存本地 BGE 选项后即可开始准备。':d.message+(d.progress!=null?' · '+d.progress+'%':'');
+  $('progress').hidden=!d.busy;
+  if(d.progress==null)$('progress').removeAttribute('value');
+  else $('progress').value=d.progress;
+  $('cancel').hidden=!d.busy;
+  for(const key of ['install','check','import']) $(key).disabled=d.busy||cloud;
+  $('install').classList.toggle('secondary',!!d.ready);
+  $('check').classList.toggle('recommended',!!d.ready);
+  $('install').textContent=d.state==='runtime'?'修复运行环境':d.state==='ready'?'修复模型':d.state==='missing'?'开始准备':'重新下载';
+  update();
+  if(!$('next-link')){
+    const link=document.createElement('a');
+    link.id='next-link';link.href='./#upload';
+    $('help').append(link);
+  }
+  const usable=!dirty&&d.verified.text&&(cloud?d.verified.vector:d.ready);
+  $('next-link').hidden=!usable;
+  $('next-link').textContent='已保存并通过测试 · 上传第一份业务资料 →';
+};

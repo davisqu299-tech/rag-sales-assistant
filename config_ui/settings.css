@@ -158,3 +158,20 @@ h1,.heading h1{font-size:25px}.heading p{font-size:13px;line-height:1.6;margin-t
 [hidden]{display:none!important}.modes{display:flex;flex-wrap:wrap;gap:18px;margin:14px 0;font-size:14px}.modes label,.reuse{display:flex;gap:6px;align-items:center;cursor:pointer}.modes input,.reuse input{accent-color:#115541}.reuse{color:#426552;font-size:13px;margin:12px 0}.entry button{padding:5px 16px;white-space:nowrap}.tests{margin:16px 0;flex-wrap:wrap}.tooltip{display:inline-flex;position:relative}.tooltip button.info{font-size:16px;color:#146349;background:transparent;border:none;cursor:help}.tooltip span{position:absolute;top:100%;left:-30px;width:min(320px,61vw);padding:15px;z-index:6;color:white;background:#113f32;border-radius:10px;font:400 13px/1.75 'Microsoft YaHei',sans-serif;display:none}.tooltip:hover span,.tooltip:focus-within span{display:block}details summary{font-size:14px;color:#146349;cursor:pointer;padding:10px 0}#body>section{overflow:visible}#formbox{overflow:visible}.hint{line-height:1.7}.inform p{margin-top:9px}.report{margin:16px 24px;padding:13px;background:#e7f4ec;border-radius:9px;overflow-wrap:anywhere}.bad{color:#983a23;background:#fff0e5}.hero h2{max-width:145px}.site.solo .top{display:flex;justify-content:space-between}@media(max-width:660px){.tests .btn{padding:8px;font-size:12px}.tooltip span{left:-104px}.grid{display:block}.heading{display:block}.tools{margin-top:12px}}
 
 .field+.field{margin-top:16px}.modes+.field{margin-top:14px}.field input{font-size:14px}
+
+.studio-bar .brand{font-size:21px;color:#162f29;text-decoration:none;display:flex;align-items:center;gap:10px;font-weight:700}
+.studio-bar .brand #product{font-size:inherit;color:inherit;border:0;padding:0;margin:0}
+#local-panel{padding:18px;background:#f2f8f4;border:1px solid #d5e8da;border-radius:13px;font-size:14px;line-height:1.7}
+#local-panel .buttons{justify-content:flex-start;flex-wrap:wrap;margin:13px 0;gap:8px}
+#local-panel progress{accent-color:#146349;width:100%}
+#local-panel .btn{font-size:13px;padding:8px 12px;background:white}
+#local-panel #install{background:#115541;color:white}
+#local-panel p{margin:8px 0}
+#local-panel summary,#local-panel a,#next-link{cursor:pointer;color:#146349;font-weight:600}
+#local-panel details{margin:0}
+#bge{color:#115541;font-weight:600;overflow-wrap:anywhere}
+.tooltip:focus-within span,.tooltip:hover span{max-height:240px;overflow:auto}
+@media(max-width:590px){#local-panel{padding:12px}#local-panel .btn{width:auto;flex:auto}.studio-bar .brand img{width:24px}}
+
+#local-panel #install.secondary{background:white;color:#115541;border-color:#b7d8c6}
+#local-panel #check.recommended{background:#115541;color:white}

@@ -1,2 +1,16 @@
 <!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RAG 销售助手 · 首次使用</title>
-<style>body{background:#eef6f0;color:#14382c;font:16px/1.9 system-ui;margin:0}main{max-width:760px;background:white;margin:5vh auto;padding:5%;border-radius:22px}small,h2{color:#146349}img{width:100%;border-radius:14px;border:1px solid #d9e9de}</style><main><small>DAVIS STUDIO　/　WINDOWS x64</small><h1>RAG 销售助手</h1><p>把产品手册变成可追溯的销售问答，支持追问、澄清和原文定位。</p><h2>01　双击「启动产品.cmd」</h2><p>请先完整解压。启动成功后浏览器会自动打开。用完请双击「停止产品.cmd」。</p><h2>02　免费体验示例</h2><p>选择「立即体验示例」，回答“这个套餐能商用吗”，选「团队版」，点「第 4 页 · 商用授权」核对高亮。示例使用固定回放，不会发起真实推理。</p><img src="docs/images/result.png" alt="示例"><h2>03　使用自己的资料</h2><p>文本生成支持 Chat Completions 和 Responses 兼容的 JSON 输出。向量默认使用本机 BGE（512 维 CPU），也可单独配置 Embeddings 服务。更换模型或地址后重新建库。云端向量会收到原文和问题，本地向量模式下文本模型仍会接收所需内容。扫描件须先转为文字型 PDF。</p><p>配置文本服务后，上传文字型 PDF、TXT 或粘贴手册，写清想覆盖的业务范围。建库完成后切到销售问答，可从引用定位原文。换资料会保留历史版本。</p><img src="docs/images/settings.png" alt="模型设置"><p>本机数据保存在 %LOCALAPPDATA%\DavisStudio\rag-sales-assistant。详细说明见 docs/guide.md。</p></main></html>
+<style>body{background:#eef6f0;color:#14382c;font:16px/1.9 system-ui;margin:0}main{max-width:760px;background:white;margin:5vh auto;padding:5%;border-radius:22px}small,h2{color:#146349}img{width:100%;border-radius:14px;border:1px solid #d9e9de}</style><main>
+<h1>RAG 销售助手</h1>
+<h2>01　解压后双击「启动产品.cmd」</h2>
+<p>Windows 10 / 11 x64。源码首次启动会联网获取 Python 和 PDF 组件，打开网页后再准备本地 BGE。完整 Windows 便携包已包含这些组件，可离线启动。浏览器没有打开时，复制启动窗口里的本机地址。</p>
+<h2>02　试用内置手册</h2>
+<p>选择「开始体验」，点击“这个套餐能商用吗？”，选「团队版」，点「第 4 页 · 商用授权」核对原文。示例使用固定回放，不产生 API 费用。</p>
+<img src="docs/images/result.png" alt="示例引用定位">
+<h2>03　配置自己的模型</h2>
+<p>在顶部「模型设置」启用文本生成，填写接口地址、模型 ID 和 API Key。文本支持 Chat Completions 与 Responses 兼容协议，需要结构化输出。保存不会触发模型，业务测试需要确认，可能产生费用。</p>
+<p>向量默认使用本地 BGE（512 维 CPU）。下载失败时可重试，或导入本产品 BGE 资源 ZIP，也可同时选择指定的 model.onnx 和 tokenizer.json。无需等模型就绪才能体验示例。可选云端 Embeddings 接口，切换后按提示重建索引。云端服务会收到业务所需的文本。</p>
+<img src="docs/images/ready.png" alt="模型设置">
+<h2>04　建立知识库与更新</h2>
+<p>上传文字型 PDF、TXT 或粘贴资料，填写业务范围，建库后进入「销售问答」。更新时先双击「停止产品.cmd」，备份数据目录，解压新版再启动。不要删除原来的数据目录。</p>
+<p>数据目录为 %LOCALAPPDATA%\DavisStudio\rag-sales-assistant。故障时运行「检查运行环境.cmd」，详见 docs/guide.md。</p>
+</main></html>
